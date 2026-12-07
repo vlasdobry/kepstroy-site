@@ -11,7 +11,9 @@
 
 Клиентские причины: `prepare_request` — не удалось подготовить данные/атрибуцию; `network` — fetch завершился исключением; `http_error` — неизвестный HTTP-отказ. Нативная проверка обязательных полей до submit остаётся браузерной валидацией, а не серверным отказом.
 
-Серверные причины: `invalid_source`, `bot_check`, `invalid_form`, `invalid_payload`, `rejected_content`, `invalid_phone`, `rate_limit`, `payload_too_large`, `delivery_failed`, `internal_error`. Для отказов `/submit` ответ содержит `X-Request-ID` и `X-Form-Error`. Прокси, оборвавший запрос до приложения, может не вернуть эти заголовки.
+Серверные причины: `invalid_source`, `bot_check`, `invalid_form`, `invalid_payload`, `rejected_content`, `unsolicited_offer`, `invalid_phone`, `rate_limit`, `duplicate_submission`, `payload_too_large`, `delivery_failed`, `internal_error`. Для отказов `/submit` ответ содержит `X-Request-ID` и `X-Form-Error`. Прокси, оборвавший запрос до приложения, может не вернуть эти заголовки.
+
+При `unsolicited_offer` форма возвращает HTTP 400 до доставки. В интерфейсе и при прямой отправке без JavaScript посетитель видит ссылку для самостоятельного обращения в Telegram по сотрудничеству или ошибочному отказу.
 
 Обработчик пишет JSON-строки в штатный stdout Docker:
 

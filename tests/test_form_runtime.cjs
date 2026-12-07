@@ -18,6 +18,7 @@ function createHarness({
   const alerts = [];
   const goals = [];
   const goalDetails = [];
+  const formChildren = [];
   let fetchCalls = 0;
 
   let buttonHtml = 'Отправить <span>расчёт</span>';
@@ -62,7 +63,13 @@ function createHarness({
     querySelector(selector) {
       if (selector === '.form-honeypot') return honeypot;
       if (selector === 'button[type="submit"]') return button;
+      if (selector === '[data-form-offer-feedback]') {
+        return formChildren.find(child => child.attributes.has('data-form-offer-feedback'));
+      }
       return null;
+    },
+    append(child) {
+      formChildren.push(child);
     },
     querySelectorAll(selector) {
       if (selector === '.form-honeypot input') return honeypotInputs;
@@ -103,6 +110,17 @@ function createHarness({
     body: { style: {} },
     referrer: '',
     addEventListener() {},
+    createElement(tagName) {
+      return {
+        tagName,
+        attributes: new Map(),
+        children: [],
+        setAttribute(name, value) { this.attributes.set(name, value); },
+        append(child) { this.children.push(child); },
+        remove() { formChildren.splice(formChildren.indexOf(this), 1); },
+        focus() { this.focused = true; },
+      };
+    },
     getElementById(id) {
       return id === 'contact-form' && form.id === id ? form : null;
     },
@@ -142,6 +160,7 @@ function createHarness({
     alerts,
     button,
     form,
+    formChildren,
     get fetchCalls() {
       return fetchCalls;
     },
@@ -216,6 +235,26 @@ test('untrusted response diagnostics cannot enter analytics', async () => {
 });
 
 for (const formId of ['calc-form', 'contact-form', 'solar-request-form']) {
+  test(`${formId}: rejected offer shows a Telegram link and stays on the form`, async () => {
+    const h = createHarness({ formId, fetchResult: async () => ({
+      ok: false, status: 400,
+      headers: { get: name => name === 'X-Form-Error' ? 'unsolicited_offer' : null },
+    }) });
+    await h.form.submit();
+    await h.form.submit();
+    assert.equal(h.formChildren.length, 1);
+    const [feedback] = h.formChildren;
+    assert.equal(feedback.attributes.get('role'), 'alert');
+    assert.equal(feedback.focused, true);
+    assert.match(feedback.textContent, /отклонила заявку по ошибке/);
+    assert.equal(feedback.children[0].href, 'https://t.me/vlasdobry');
+    assert.equal(feedback.children[0].textContent, 'Написать в Telegram');
+    assert.equal(h.alerts.length, 0);
+    assert.deepEqual(h.goalDetails.map(({ params }) => params.reason), ['unsolicited_offer', 'unsolicited_offer']);
+    assertFormRestored(h);
+    assertNoSuccessSideEffects(h);
+  });
+
   test(`${formId}: duplicate is explained without a new success goal or redirect`, async () => {
     const h = createHarness({ formId, fetchResult: async () => ({ ok: false, status: 409,
       headers: { get: name => name === 'X-Form-Error' ? 'duplicate_submission' : null },

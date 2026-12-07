@@ -112,7 +112,7 @@ def build(slug, service, hero, detail):
       </form>
     </div></section></main>
 '''
-    result = lead + main + tail.replace('</body>', '  <script src="/js/utility-selector.js?v=1"></script>\n</body>')
+    result = lead + main + tail.replace('</body>', '  <script src="/js/utility-selector.js?v=2"></script>\n</body>')
     target.write_text(result, encoding='utf-8', newline='\n')
 
 

@@ -14,6 +14,7 @@ async function main(){
       if(new URL(r.url()).pathname==='/submit'){
         requests++;body=new URLSearchParams(r.postData());
         if(mode==='network')return route.abort('timedout');
+        if(mode==='offer')return route.fulfill({status:400,headers:{'X-Form-Error':'unsolicited_offer'},body:''});
         return route.fulfill({status:mode==='success'?200:Number(mode),headers:{'Content-Type':'application/json','X-Form-Error':mode==='409'?'duplicate_submission':mode==='429'?'rate_limit':'internal_error'},body:'{}'});
       }
       return route.continue();
@@ -32,11 +33,18 @@ async function main(){
     const form=page.locator('#utility-form');
     await form.locator('[name="phone"]').fill('+7 (900) 000-00-01');
     await form.locator('[name="consent"]').check();
-    for(const fail of ['400','429','500','409','network']){
+    for(const fail of ['400','429','500','409','offer','network']){
       mode=fail;
       await form.locator('[type="submit"]').click();
       await page.locator('[data-utility-error]').waitFor({state:'visible'});
       if(fail==='409')assert.match(await page.locator('[data-utility-error]').innerText(),/уже получена/);
+      if(fail==='offer'){
+        const telegram=page.locator('[data-utility-error]').getByRole('link',{name:'Написать в Telegram'});
+        assert.equal(await telegram.getAttribute('href'),'https://t.me/vlasdobry');
+        await telegram.click({trial:true});
+        assert.equal((await goals()).filter(a=>a[0]==='water_form_error'&&a[1].reason==='unsolicited_offer').length,1);
+      }
+      if(fail==='network')assert.equal(await page.locator('[data-utility-error] a').count(),0);
       assert.equal((await goals()).filter(a=>a[0]==='form_submit').length,0);
       assert.equal(await form.locator('[type="submit"]').isEnabled(),true);
     }
@@ -67,8 +75,8 @@ async function main(){
     assert.equal(await fallback.locator('#utility-form').isVisible(),true);
     assert.ok(await fallback.locator('a[href="tel:+79784615962"]').count()>0);
     await nojs.close();
-    assert.equal(requests,6);
-    console.log('PASS hash notice, 5 failure modes, direct success, keyboard, service routing and no-JS; 6 localhost mocks');
+    assert.equal(requests,7);
+    console.log('PASS hash notice, 6 failure modes, direct success, keyboard, service routing and no-JS; 7 localhost mocks');
   } finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

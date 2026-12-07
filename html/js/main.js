@@ -224,7 +224,7 @@ async function sendFormRequest(formData, form) {
     throw { formDiagnostic: { reason: 'network', http_status: 0 } };
   }
   if (!response.ok) {
-    const knownReasons = ['invalid_source', 'bot_check', 'invalid_form', 'rejected_content',
+    const knownReasons = ['invalid_source', 'bot_check', 'invalid_form', 'rejected_content', 'unsolicited_offer',
       'invalid_phone', 'rate_limit', 'delivery_failed', 'invalid_payload', 'payload_too_large', 'internal_error', 'duplicate_submission'];
     const reason = response.headers?.get('X-Form-Error');
     const requestId = response.headers?.get('X-Request-ID');
@@ -257,6 +257,29 @@ function formFailureMessage(error, fallback) {
     : fallback;
 }
 
+function showOfferRejection(form, error) {
+  if (error?.formDiagnostic?.reason !== 'unsolicited_offer') return false;
+  const utilityError = form.querySelector('[data-utility-error]');
+  const feedback = utilityError || document.createElement('p');
+  feedback.textContent = 'Заявка не отправлена. Хотите предложить сотрудничество или считаете, что форма отклонила заявку по ошибке? ';
+  const link = document.createElement('a');
+  link.href = 'https://t.me/vlasdobry';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.className = 'btn btn--primary';
+  link.textContent = 'Написать в Telegram';
+  feedback.append(link);
+  if (!utilityError) {
+    feedback.setAttribute('role', 'alert');
+    feedback.setAttribute('data-form-offer-feedback', '');
+    form.append(feedback);
+  }
+  feedback.hidden = false;
+  feedback.tabIndex = -1;
+  feedback.focus();
+  return true;
+}
+
 // === Universal form handler for all /submit forms ===
 document.querySelectorAll('form[action="/submit"]').forEach(form => {
   if (form.id === 'contact-form') return;
@@ -268,6 +291,7 @@ document.querySelectorAll('form[action="/submit"]').forEach(form => {
 
     if (hasFilledHoneypot(form)) return;
 
+    form.querySelector('[data-form-offer-feedback]')?.remove();
     const submitBtn = form.querySelector('button[type="submit"]');
     const originalHtml = submitBtn ? submitBtn.innerHTML : '';
     form.dataset.submitting = 'true';
@@ -296,7 +320,8 @@ document.querySelectorAll('form[action="/submit"]').forEach(form => {
         submitBtn.innerHTML = originalHtml;
       }
       reportFormFailure(form, error);
-      if (!notifyUtilityForm(form, 'error', error?.formDiagnostic)) {
+      const handledByUtility = notifyUtilityForm(form, 'error', error?.formDiagnostic);
+      if (!showOfferRejection(form, error) && !handledByUtility) {
         alert(formFailureMessage(error, 'Ошибка отправки. Пожалуйста, позвоните нам напрямую: +7 (978) 461-59-62'));
       }
     }
@@ -341,6 +366,7 @@ if (contactForm) {
       return;
     }
 
+    contactForm.querySelector('[data-form-offer-feedback]')?.remove();
     const submitBtn = contactForm.querySelector('button[type="submit"]');
     const originalHtml = submitBtn.innerHTML;
 
@@ -373,7 +399,9 @@ if (contactForm) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalHtml;
       reportFormFailure(contactForm, error);
-      alert(formFailureMessage(error, 'Ошибка отправки. Пожалуйста, позвоните нам напрямую.'));
+      if (!showOfferRejection(contactForm, error)) {
+        alert(formFailureMessage(error, 'Ошибка отправки. Пожалуйста, позвоните нам напрямую.'));
+      }
     }
   });
 }

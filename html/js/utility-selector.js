@@ -97,6 +97,7 @@
     else if (phase === 'error') {
       event.preventDefault();
       goal(submittedFromResult ? 'calc_error' : 'form_error', false, { reason: diagnostic?.reason || 'unknown', http_status: diagnostic?.http_status || 0 });
+      if (diagnostic?.reason === 'unsolicited_offer') return;
       error.textContent = diagnostic?.reason === 'duplicate_submission'
         ? 'Такая заявка уже получена. Для уточнений позвоните: +7 (978) 461-59-62.'
         : 'Подтверждение отправки не получено. Заявка могла дойти. Позвоните: +7 (978) 461-59-62 или попробуйте ещё раз.';

@@ -1,6 +1,6 @@
 const { randomUUID } = require('node:crypto');
 
-const REASONS = new Set(['invalid_source', 'bot_check', 'invalid_form', 'rejected_content',
+const REASONS = new Set(['invalid_source', 'bot_check', 'invalid_form', 'rejected_content', 'unsolicited_offer',
   'invalid_phone', 'rate_limit', 'delivery_failed', 'invalid_payload', 'payload_too_large',
   'test_ignored', 'delivered', 'request_aborted', 'internal_error', 'duplicate_submission']);
 

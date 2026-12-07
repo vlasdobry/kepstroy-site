@@ -39,12 +39,25 @@ for (const message of [
   'Случайно посетил Ваш web сайт. Я много лет занимаюсь оптимизацией сайтов в поисковых системах. Смогу продвинуть Ваш сайт в топовые позиции.',
   'Хотели бы предложить Внесли Вашу организацию в реестр продукции в реестр Минпромторга. Доступ к тендерам и субсидиям.',
   'Я занимаюсь созда\u200bнием\u00a0сайтов. Предлагаю разработать сайт.',
+  'Здравствуйте!\n\nВам может быть интересно сознание чат-бота? Или телеграм бота?',
+  'Здравствуйте! Вам сейчас могут быть интересны услуги бухгалтера?',
+  'Здравствуйте!\n\nУ Вас есть мобильное приложение?',
+  'Здравствуйте! Вам сейчас нужен сотрудник, которые бы занимался сайтом?',
+  'Можем проверить ваш Telegram-бот и настроить его.',
+  'Хотел бы предложить вам настроить Telegram-бота.',
+  'Предлагаю вам услуги бухгалтера.',
+  'Могу поработать с вашим сайтом.',
 ]) {
   test(`rejects unsolicited service offer: ${message.slice(0, 45)}`, async t => {
     const { submit, calls } = await fixture(t);
     const r = await submit({ message });
     assert.equal(r.status, 400);
-    assert.equal(r.headers.get('X-Form-Error'), 'rejected_content');
+    assert.equal(r.headers.get('X-Form-Error'), 'unsolicited_offer');
+    assert.match(r.headers.get('Content-Type'), /^text\/html/);
+    const body = await r.text();
+    assert.match(body, /href="https:\/\/t\.me\/vlasdobry"/);
+    assert.match(body, /отклонила заявку по ошибке/);
+    assert.ok(!body.includes('79781234567'));
     assert.equal(calls.length, 0);
   });
 }
@@ -54,6 +67,12 @@ for (const message of [
   'У меня интернет-магазин, нужен септик на складе.',
   'Нужен септик, документы и выписка из реестра. Мой email: client@example.org',
   'Интересуют солнечные панели 650 ват, 52 Вольта, монокристаллические, двухсторонние.',
+  'Нужен септик. Можно связаться со мной в Telegram?',
+  'Я бухгалтер. Нужна канализация на участке.',
+  'У вас есть мобильное приложение? Нужен септик для частного дома.',
+  'Вам нужен сотрудник на объекте? Могу встретить мастера, чтобы показать колодец.',
+  'Не могу работать с вашим сайтом с телефона. Нужен септик для дома.',
+  'Не могу проверить ваш Telegram-бот. Нужна канализация на участке.',
 ]) {
   test(`accepts ordinary customer text: ${message.slice(0, 45)}`, async t => {
     const { submit, calls } = await fixture(t);
@@ -61,6 +80,15 @@ for (const message of [
     assert.equal(calls.length, 1);
   });
 }
+
+test('ordinary content rejections keep their reason and do not show the Telegram action', async t => {
+  const { submit, calls } = await fixture(t);
+  const response = await submit({ message: 'Подробности: https://example.org/' });
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get('X-Form-Error'), 'rejected_content');
+  assert.doesNotMatch(await response.text(), /t\.me\/vlasdobry/);
+  assert.equal(calls.length, 0);
+});
 
 function clock(t) {
   const real = Date.now;

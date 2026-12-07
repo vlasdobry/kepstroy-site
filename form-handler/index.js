@@ -63,7 +63,6 @@ const TEST_MESSAGE = 'CI test';
 const SPAM_PATTERNS = [
   /\bhttps?:\/\//i,
   /\bt\.me\//i,
-  /\btelegram\b/i,
   /\bwhatsapp\b/i,
   /\bgoogle\s*search\s*index\b/i,
   /\bsearchregister\b/i,
@@ -76,8 +75,20 @@ const SPAM_PATTERNS = [
 const UNSOLICITED_OFFER_PATTERNS = [
   /(?:занима(?:юсь|емся)|предлага(?:ю|ем)|предложить|предложение).{0,100}(?:создани|разработ|продвижени|оптимизаци|seo|сео).{0,40}сайт/u,
   /(?:продвин(?:уть|ем|у)|оптимизир(?:уем|ую)|разработа(?:ть|ем|ю)|созда(?:ть|дим|м)).{0,45}(?:ваш(?:его|ему)?\s+)?(?:web\s*)?сайт/u,
-  /(?:предлаг|предлож|внес(?:ём|ем|ти|ли)|включим).{0,160}(?:реестр.{0,50}(?:минпромторг|мпт)|минпромторг.{0,50}реестр)/u
+  /(?:предлаг|предлож|внес(?:ём|ем|ти|ли)|включим).{0,160}(?:реестр.{0,50}(?:минпромторг|мпт)|минпромторг.{0,50}реестр)/u,
+  /(?:вам (?:сейчас )?(?:(?:может|могут) быть )?интересн[оы]|вас интересу(?:ет|ют)) (?:(?:соз[дн]ани[ея]|настройк[аи]|проверк[аи]|разработк[аи]) )?(?:чат|телеграм|telegram)[\s\p{Pd}]*бот[а-яё]*/u,
+  /(?<![\p{L}\p{N}])(?<!не )(?:предлага(?:ю|ем)(?: вам)? (?:соз[дн]ани[ея]|настройк[аи]|проверк[аи]|разработк[аи])|(?:могу|можем|предлага(?:ю|ем)|предложить)(?: вам)? (?:создать|настроить|проверить|разработать)) (?:ваш(?:его)? )?(?:чат|телеграм|telegram)[\s\p{Pd}]*бот[а-яё]*/u,
+  /(?<![\p{L}\p{N}])(?<!не )(?:вам (?:сейчас )?(?:(?:может|могут) быть )?интересн[оы]|вас интересу(?:ет|ют)|предлага(?:ю|ем)(?: вам)?) услуги бухгалтер[а-яё]*/u,
+  /вам (?:сейчас )?нужен сотрудник,? котор[а-яё]+[^.!?]{0,60}(?:занима[а-яё]+|работа[а-яё]+|вести) (?:с )?(?:вашим )?сайт[а-яё]*/u,
+  /(?<![\p{L}\p{N}])(?<!не )(?:могу|можем|хочу|хотим) (?:поработать|работать) с вашим сайтом/u
 ];
+const APP_OUTREACH_OPENER = /^(?:(?:здравствуйте|добрый день)[!.,]? )?у вас есть мобильное приложение[?!.]?$/u;
+const OFFER_REJECTION_PAGE = '<!doctype html><html lang="ru"><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+  '<title>Заявка не отправлена — КэпСтрой</title><main><h1>Заявка не отправлена</h1>' +
+  '<p>Хотите предложить сотрудничество или считаете, что форма отклонила заявку по ошибке?</p>' +
+  '<p><a href="https://t.me/vlasdobry" target="_blank" rel="noopener noreferrer">Написать в Telegram</a></p>' +
+  '</main></html>';
 
 function cleanPhone(phone) {
   if (!phone) return '';
@@ -189,13 +200,15 @@ function hasValidBrowserSource(req) {
   }
 }
 
-function hasSuspiciousContent(body) {
-  const text = ['name', 'service', 'message', 'comment', 'city', 'locality', 'septic_type', 'region']
+function contentRejectionReason(body) {
+  const text = normalizeText(['name', 'service', 'message', 'comment', 'city', 'locality', 'septic_type', 'region']
     .map((key) => body[key] || '')
-    .join('\n');
-  const normalized = normalizeText(text);
-  return SPAM_PATTERNS.some((pattern) => pattern.test(normalized)) ||
-    UNSOLICITED_OFFER_PATTERNS.some((pattern) => pattern.test(normalized));
+    .join('\n'));
+  const message = normalizeText([body.message, body.comment].join('\n'));
+  if (UNSOLICITED_OFFER_PATTERNS.some(pattern => pattern.test(text)) || APP_OUTREACH_OPENER.test(message)) {
+    return 'unsolicited_offer';
+  }
+  return SPAM_PATTERNS.some(pattern => pattern.test(text)) ? 'rejected_content' : null;
 }
 
 function hasOversizedField(body) {
@@ -330,8 +343,10 @@ app.post('/submit', async (req, res) => {
       return res.status(400).send('Invalid form');
     }
 
-    if (hasOversizedField(req.body) || hasSuspiciousContent(req.body)) {
-      submissionResult(res, 'rejected_content');
+    const rejection = hasOversizedField(req.body) ? 'rejected_content' : contentRejectionReason(req.body);
+    if (rejection) {
+      submissionResult(res, rejection);
+      if (rejection === 'unsolicited_offer') return res.status(400).type('html').send(OFFER_REJECTION_PAGE);
       console.log('Submission rejected: suspicious content');
       return res.status(400).send('Spam detected');
     }
