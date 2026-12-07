@@ -7,6 +7,7 @@ const { createMaxClient } = require('./max-client');
 const { deliveryConfig, deliverLead } = require('./lead-delivery');
 const { observeSubmission, submissionResult, reportSubmissionChannel, submissionErrorHandler } = require('./submission-observability');
 const { createDuplicateGuard, normalizeText } = require('./lead-duplicates');
+const { isUnsolicitedOffer } = require('./unsolicited-offers');
 
 const app = express();
 
@@ -72,17 +73,11 @@ const SPAM_PATTERNS = [
   /книг[аи]\s+продаж/i
 ];
 // Match the offered service, not isolated words such as "сайт", "предложение" or an email.
-const UNSOLICITED_OFFER_PATTERNS = [
+const LEGACY_OFFER_PATTERNS = [
   /(?:занима(?:юсь|емся)|предлага(?:ю|ем)|предложить|предложение).{0,100}(?:создани|разработ|продвижени|оптимизаци|seo|сео).{0,40}сайт/u,
   /(?:продвин(?:уть|ем|у)|оптимизир(?:уем|ую)|разработа(?:ть|ем|ю)|созда(?:ть|дим|м)).{0,45}(?:ваш(?:его|ему)?\s+)?(?:web\s*)?сайт/u,
   /(?:предлаг|предлож|внес(?:ём|ем|ти|ли)|включим).{0,160}(?:реестр.{0,50}(?:минпромторг|мпт)|минпромторг.{0,50}реестр)/u,
-  /(?:вам (?:сейчас )?(?:(?:может|могут) быть )?интересн[оы]|вас интересу(?:ет|ют)) (?:(?:соз[дн]ани[ея]|настройк[аи]|проверк[аи]|разработк[аи]) )?(?:чат|телеграм|telegram)[\s\p{Pd}]*бот[а-яё]*/u,
-  /(?<![\p{L}\p{N}])(?<!не )(?:предлага(?:ю|ем)(?: вам)? (?:соз[дн]ани[ея]|настройк[аи]|проверк[аи]|разработк[аи])|(?:могу|можем|предлага(?:ю|ем)|предложить)(?: вам)? (?:создать|настроить|проверить|разработать)) (?:ваш(?:его)? )?(?:чат|телеграм|telegram)[\s\p{Pd}]*бот[а-яё]*/u,
-  /(?<![\p{L}\p{N}])(?<!не )(?:вам (?:сейчас )?(?:(?:может|могут) быть )?интересн[оы]|вас интересу(?:ет|ют)|предлага(?:ю|ем)(?: вам)?) услуги бухгалтер[а-яё]*/u,
-  /вам (?:сейчас )?нужен сотрудник,? котор[а-яё]+[^.!?]{0,60}(?:занима[а-яё]+|работа[а-яё]+|вести) (?:с )?(?:вашим )?сайт[а-яё]*/u,
-  /(?<![\p{L}\p{N}])(?<!не )(?:могу|можем|хочу|хотим) (?:поработать|работать) с вашим сайтом/u
 ];
-const APP_OUTREACH_OPENER = /^(?:(?:здравствуйте|добрый день)[!.,]? )?у вас есть мобильное приложение[?!.]?$/u;
 const OFFER_REJECTION_PAGE = '<!doctype html><html lang="ru"><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
   '<title>Заявка не отправлена — КэпСтрой</title><main><h1>Заявка не отправлена</h1>' +
@@ -205,7 +200,7 @@ function contentRejectionReason(body) {
     .map((key) => body[key] || '')
     .join('\n'));
   const message = normalizeText([body.message, body.comment].join('\n'));
-  if (UNSOLICITED_OFFER_PATTERNS.some(pattern => pattern.test(text)) || APP_OUTREACH_OPENER.test(message)) {
+  if (LEGACY_OFFER_PATTERNS.some(pattern => pattern.test(text)) || isUnsolicitedOffer(text, message)) {
     return 'unsolicited_offer';
   }
   return SPAM_PATTERNS.some(pattern => pattern.test(text)) ? 'rejected_content' : null;
