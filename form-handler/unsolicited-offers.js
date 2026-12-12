@@ -3,7 +3,7 @@
 const START = '(?<![\\p{L}\\p{N}])(?<!(?:^|[^\\p{L}\\p{N}])не )';
 const END = '(?![\\p{L}\\p{N}])';
 const RECIPIENT = '(?:(?:вам|для вас) )?';
-const YOUR = '(?:ваш(?:а|е|и|у|его|ему|ей|им|их)? )?';
+const YOUR = '(?:ваш(?:а|е|и|у|его|ему|ей|им|ими|их)? )?';
 const EXPLICIT_OFFER = [
   'предлага(?:ю|ем)', '(?:хочу|хотим|хотел(?:а|и)?(?: бы)?) предложить',
   '(?:могу|можем|смогу|сможем) предложить', 'занима(?:юсь|емся)',
@@ -32,10 +32,13 @@ const DIRECT_BOT_ACTION = [
   'провер(?:ю|им)', 'подключ(?:у|им)', 'внедр(?:ю|им)', 'доработа(?:ю|ем)', 'запущу|запустим',
 ].join('|');
 
-const SITE = '(?:(?:веб|web)[\\s\\p{Pd}]*)?сайт[а-я]*';
-const SITE_WORK = '(?:созда|разработ|доработ|обнов|поддерж|продвиж|продвин|продвига|оптимиз|обслуж|веден|вести|занима|работа|поработа)[а-я]*';
+const SITE_STEM = '(?:(?:веб|web)[\\s\\p{Pd}]*)?сайт';
+const SITE = SITE_STEM + '[а-я]*';
+// Require the instrumental case to preserve requests such as "с сайта скачать план".
+const SITE_HELP = '(?:' + CAPABILITY + ' помочь|помогу|поможем) (?:вам )?с (?:вашими? )?' + SITE_STEM + '(?:ом|ами)';
+const SITE_WORK = '(?:созда|разработ|доработ|обнов|поддерж|продвиж|продвин|продвига|оптимиз|обслуж|веден|вести|занима|работ[аеы]|поработа)[а-я]*';
 const SITE_ROLE = '(?:сотрудник[а-я]*|специалист[а-я]*|контент[ -]*менеджер[а-я]*)';
-const SITE_ROLE_WORK = '(?: для |(?:,? котор[а-я]+ [^.!?]{0,40}| (?:по )?)' + SITE_WORK + ' (?:с )?)';
+const SITE_ROLE_WORK = '(?: для |(?:,? котор[а-я]+ [^.!?]{0,40}| (?:(?:по|для) )?)' + SITE_WORK + ' (?:бы )?(?:с )?)';
 const SEO = '(?:seo|сео)[\\s\\p{Pd}]*(?:аудит|оптимизаци|продвижени)[а-я]*';
 const ACCOUNTING = [
   'бухгалтерск[а-я]* (?:сопровожден|услуг|учет)[а-я]*',
@@ -56,6 +59,7 @@ const SERVICE_OFFERS = [
   new RegExp(START + '(?:' + DIRECT_BOT_ACTION + ') ' + RECIPIENT + YOUR + BOT + END, 'u'),
   new RegExp(START + '(?:' + SUPPLIER_INTRO + '|(?:хочу|хотим) )' + SITE_WORK + ' (?:с )?' + YOUR + SITE + END, 'u'),
   new RegExp(START + INTEREST_INTRO + SITE_ROLE + SITE_ROLE_WORK + YOUR + SITE + END, 'u'),
+  new RegExp(START + SITE_HELP + END, 'u'),
   new RegExp(START + INTEREST_INTRO + 'веб[\\s\\p{Pd}]*мастер[а-я]*' + END, 'u'),
   new RegExp(START + '(?:' + NOUN_OFFER_INTRO + '|' + INTEREST_INTRO + ')' + NOUN_SERVICES + END, 'u'),
   new RegExp(START + SUPPLIER_INTRO + WORK_SERVICES + END, 'u'),
