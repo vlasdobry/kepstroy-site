@@ -20,6 +20,7 @@ EXPECTED_SERVICE_LINKS = {
 
 PRIMARY_PHONE = "+79784615962"
 SECONDARY_PHONE = "+79788213968"
+CONTACT_EMAIL = "info-kepstroy@mail.ru"
 
 
 def is_verification_page(source):
@@ -115,6 +116,17 @@ class FooterServicesTests(unittest.TestCase):
                     secondary_hrefs,
                     "secondary phone must appear once in the footer",
                 )
+
+    def test_email_link_matches_visible_address_in_footers_and_contacts(self):
+        for path, source in footer_sources():
+            before, footer = source.split("<footer", 1)
+            blocks = [footer.split("</footer>", 1)[0]]
+            if path == HTML_ROOT / "kontakty" / "index.html":
+                blocks.append(before)
+            for block in blocks:
+                with self.subTest(path=path.relative_to(REPO_ROOT).as_posix()):
+                    links = re.findall(r'<a\b[^>]*href="mailto:([^"]*)"[^>]*>(.*?)</a>', block, re.S)
+                    self.assertEqual([(CONTACT_EMAIL, CONTACT_EMAIL)], links)
 
     def test_secondary_phone_is_not_added_to_headers_or_mobile_menus(self):
         for path in sorted(HTML_ROOT.rglob("*.html")):
